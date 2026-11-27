@@ -32,10 +32,19 @@ To be listed here as projects are collected (name, link, license).
 
 ## Setup
 
+Requires Python 3.10 or newer (developed on 3.14). From the repository root:
+
 ```
+python -m venv .venv
+.venv\Scripts\activate        # Windows (macOS/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
+pytest
 ```
+
+## Plan
+
+See [PLAN.md](PLAN.md) for the step-by-step plan, design decisions, and deadlines.
 
 ## Status
 
-In progress. Setup and data collection are underway (Week 8).
+In progress. Step 0 (environment setup) is done. Next: Step 1, dataset collection.

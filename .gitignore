@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Downloaded source projects (re-create with data/fetch_data.py)
+data/raw/
+
+# Trained model files (re-create with models/train.py)
+models/saved/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
