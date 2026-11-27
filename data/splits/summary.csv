@@ -1,0 +1,13 @@
+project,license,train_files,test_files,train_lines,test_lines,train_chars,test_chars
+requests,Apache-2.0,13,6,4982,1403,167399,49879
+flask,BSD-3-Clause,16,7,6041,3155,226434,110982
+click,BSD-3-Clause,12,5,10338,2368,364500,79572
+jinja,BSD-3-Clause,17,7,10356,4063,346801,141307
+itsdangerous,BSD-3-Clause,6,2,888,311,31758,10588
+attrs,MIT,10,4,2541,3749,79029,113920
+more-itertools,MIT,1,1,1617,5644,46397,175452
+toolz,BSD-3-Clause,8,4,2470,1324,65833,38854
+sqlparse,BSD-3-Clause,14,6,3771,615,123288,22836
+markdown,BSD-3-Clause,22,10,5471,3480,219168,135847
+boltons,BSD-3-Clause,20,9,11771,5618,420091,196247
+TOTAL,,139,61,60246,31730,2090698,1075484

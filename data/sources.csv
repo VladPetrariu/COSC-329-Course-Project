@@ -1,0 +1,12 @@
+name,url,tag,commit,license,source_dir
+requests,https://github.com/psf/requests,v2.34.2,6e83187b8feb273ed4c6cdab5efd8d54901dfab3,Apache-2.0,src/requests
+flask,https://github.com/pallets/flask,3.1.3,22d924701a6ae2e4cd01e9a15bbaf3946094af65,BSD-3-Clause,src/flask
+click,https://github.com/pallets/click,8.5.1,cf19179e8e2fd54c601378cec9e0d21bb12b6fb1,BSD-3-Clause,src/click
+jinja,https://github.com/pallets/jinja,3.1.6,15206881c006c79667fe5154fe80c01c65410679,BSD-3-Clause,src/jinja2
+itsdangerous,https://github.com/pallets/itsdangerous,2.2.0,096c8d42545d3b68ea21a4f890fb2b2d8979c0bd,BSD-3-Clause,src/itsdangerous
+attrs,https://github.com/python-attrs/attrs,26.1.0,7bfc49e9b22d5ba25b6e429524c3d49fee27cb36,MIT,src
+more-itertools,https://github.com/more-itertools/more-itertools,v11.2.1,4aeb4338ae1407d8da9723e86da99efeb446f719,MIT,more_itertools
+toolz,https://github.com/pytoolz/toolz,1.2.0,451af60dec590a6010e2babdbf391ea8f815122f,BSD-3-Clause,toolz
+sqlparse,https://github.com/andialbrecht/sqlparse,0.6.1,09dbe1eec31ed1b3cd05366748865f11ba427d32,BSD-3-Clause,sqlparse
+markdown,https://github.com/Python-Markdown/markdown,3.11.4,27c014198021f71442301319981a3ed366ae2ad1,BSD-3-Clause,markdown
+boltons,https://github.com/mahmoud/boltons,26.2.0,4332b35a278d694f30c99881faa61cde695c7a96,BSD-3-Clause,boltons

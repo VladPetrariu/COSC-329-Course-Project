@@ -1,0 +1,31 @@
+path,reason
+attrs/src/attrs/converters.py,fewer than 10 non-blank lines
+attrs/src/attrs/exceptions.py,fewer than 10 non-blank lines
+attrs/src/attrs/filters.py,fewer than 10 non-blank lines
+attrs/src/attrs/setters.py,fewer than 10 non-blank lines
+attrs/src/attrs/validators.py,fewer than 10 non-blank lines
+boltons/boltons/__init__.py,fewer than 10 non-blank lines
+flask/src/flask/__main__.py,fewer than 10 non-blank lines
+jinja/src/jinja2/_identifier.py,fewer than 10 non-blank lines
+markdown/markdown/test_tools.py,test code
+more-itertools/more_itertools/__init__.py,fewer than 10 non-blank lines
+sqlparse/sqlparse/exceptions.py,fewer than 10 non-blank lines
+toolz/toolz/sandbox/__init__.py,fewer than 10 non-blank lines
+toolz/toolz/sandbox/tests/__init__.py,test code
+toolz/toolz/sandbox/tests/test_core.py,test code
+toolz/toolz/sandbox/tests/test_parallel.py,test code
+toolz/toolz/tests/__init__.py,test code
+toolz/toolz/tests/test_compatibility.py,test code
+toolz/toolz/tests/test_curried.py,test code
+toolz/toolz/tests/test_curried_doctests.py,test code
+toolz/toolz/tests/test_dicttoolz.py,test code
+toolz/toolz/tests/test_functoolz.py,test code
+toolz/toolz/tests/test_inspect_args.py,test code
+toolz/toolz/tests/test_itertoolz.py,test code
+toolz/toolz/tests/test_package.py,test code
+toolz/toolz/tests/test_recipes.py,test code
+toolz/toolz/tests/test_serialization.py,test code
+toolz/toolz/tests/test_signatures.py,test code
+toolz/toolz/tests/test_tlz.py,test code
+toolz/toolz/tests/test_utils.py,test code
+toolz/toolz/utils.py,fewer than 10 non-blank lines
