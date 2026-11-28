@@ -57,6 +57,31 @@ file sizes vary (for example, more-itertools' largest file, `more.py`, landed in
 The exact file lists are in [data/splits/train.txt](data/splits/train.txt) and
 [data/splits/test.txt](data/splits/test.txt).
 
+## Evaluation Setup
+
+**Task.** At the start of a word, predict the whole word from the code before it. A word is
+a Python identifier or keyword (`self`, `range`, `return`, ...).
+
+**Tokens.** The word n-gram model reads code as tokens from Python's `tokenize` module
+([models/tokenize_code.py](models/tokenize_code.py)). Identifiers, keywords and operators are
+kept as they are, strings and numbers become `<STR>` and `<NUM>`, line ends and indentation
+become `<NEWLINE>`, `<INDENT>` and `<DEDENT>`, and comments are dropped. Cut-off code (what
+the editor and the tests give a model) produces exactly the same tokens as the full file
+would up to that point. The letter n-gram model reads the raw characters instead.
+
+**Prediction points.** All 54,250 word starts in the 61 test files are candidates, not
+counting words inside strings and comments. 2,000 of them are sampled with a fixed seed
+(329) and saved in [evaluation/prediction_points.csv](evaluation/prediction_points.csv)
+(file, character offset, line, column, target word). Every model is scored on these same
+2,000 points. 25% of the targets are keywords and 75% are identifiers.
+
+**Metrics** ([evaluation/metrics.py](evaluation/metrics.py)):
+
+- *Accuracy*: the share of predictions that exactly match the target word.
+- *Normalized edit distance*: the Levenshtein distance divided by the length of the longer
+  word, from 0 (perfect) to 1 (nothing in common). A near miss like `number` for `numbers`
+  scores 1/7. A missing prediction scores 1.
+
 ## Setup
 
 Requires Python 3.10 or newer (developed on 3.14). From the repository root:
@@ -77,6 +102,13 @@ python data/make_split.py
 `fetch_data.py` checks every download against the pinned commit in `data/sources.csv`.
 `make_split.py` regenerates the same split files that are committed in `data/splits/`.
 
+Rebuild the 2,000 prediction points (this regenerates the committed
+`evaluation/prediction_points.csv` exactly):
+
+```
+python -m evaluation.prediction_points
+```
+
 Run the tests:
 
 ```
@@ -85,5 +117,6 @@ pytest
 
 ## Status
 
-In progress. Step 0 (environment setup) and Step 1 (dataset and split) are done.
-Next: Step 2, tokenizer, prediction points, and metrics.
+In progress. Steps 0-2 are done: environment setup, the dataset and split, and the
+evaluation setup (tokenizer, prediction points, metrics). Next: Step 3, the letter and word
+n-gram models.

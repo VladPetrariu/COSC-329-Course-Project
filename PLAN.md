@@ -28,6 +28,11 @@ which described an LLM/VS Code design. That design did not match the Option 1 re
   downloaded by a script (not committed). The repo stores the source list and the exact
   train/test file lists.
 - **Split:** 70/30 by file within each project, fixed random seed.
+- **Word-model tokens:** Python `tokenize` tokens. Names and operators are kept, strings and
+  numbers become `<STR>`/`<NUM>`, line ends and indentation become markers, and comments
+  are dropped. The letter model uses raw characters.
+- **Prediction points:** 2,000 word starts sampled (seed 329) from the test files and
+  committed, so every model answers the same questions.
 
 ## Steps
 
