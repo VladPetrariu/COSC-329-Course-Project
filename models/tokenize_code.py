@@ -12,9 +12,11 @@ Python's built-in tokenize module splits the code, and each token becomes:
 
 The "words" a model predicts are the identifier and keyword tokens (is_word).
 
-Two entry points:
+Entry points:
     tokenize_code(code)      every token of a complete piece of code, with offsets
     context_tokens(prefix)   the tokens before the cursor, for cut-off code
+    cursor_context(prefix)   the same, plus whether the cursor is in code (not in
+                             a string or comment)
 """
 
 import bisect
@@ -116,15 +118,22 @@ def context_tokens(prefix):
     The prefix should end where the next word starts. If the cursor may be in
     the middle of a word, call split_partial_word first.
     """
+    return cursor_context(prefix)[0]
+
+
+def cursor_context(prefix):
+    """Return (tokens, in_code): context_tokens(prefix), plus whether the cursor
+    is in code. in_code is False inside a string or a comment (or when the code
+    before the cursor does not tokenize), where the editor should not suggest."""
     glue = " " if _ENDS_IN_WORD_CHAR.search(prefix) else ""  # keep the placeholder separate
     cursor_offset = len(prefix) + len(glue)
     tokens = tokenize_code(prefix + glue + _CURSOR)
     for i in range(len(tokens) - 1, -1, -1):
         if tokens[i].offset == cursor_offset and tokens[i].text == _CURSOR:
-            return [t.text for t in tokens[:i]]
+            return [t.text for t in tokens[:i]], True
     # The placeholder never became a token: the cursor is inside a string or a
     # comment, or the code before it does not tokenize. Keep what came before.
-    return [t.text for t in tokens if t.offset < len(prefix)]
+    return [t.text for t in tokens if t.offset < len(prefix)], False
 
 
 def split_partial_word(text_before_cursor):

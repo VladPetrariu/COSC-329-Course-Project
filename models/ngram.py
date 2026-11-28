@@ -210,12 +210,20 @@ class LetterNGram(_NGramModel):
         characters, each spelled out to a whole word.
 
         text is the code before the word, partial the part of the word already
-        typed. Suggestions include the partial word.
+        typed. Suggestions include the partial word. The next characters come
+        only from the context the model predicts from (the longest seen one
+        that has any), because branching on letters from shorter contexts
+        spells out made-up words.
         """
         text = text[-(self.counts.max_n - 1):] if self.counts.max_n > 1 else ""
         allowed = _continues_word if partial else _starts_word
+        firsts = []
+        for context in self._contexts_to_try(text + partial):
+            firsts = [c for c in self.counts.ranked(context) if allowed(c)]
+            if firsts:
+                break
         suggestions = []
-        for char in self._next_chars(text + partial, allowed):
+        for char in firsts:
             word = self._spell(text, partial + char)
             if word not in suggestions:
                 suggestions.append(word)

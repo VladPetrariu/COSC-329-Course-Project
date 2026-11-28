@@ -7,8 +7,8 @@ __pycache__/
 # Downloaded source projects (re-create with data/fetch_data.py)
 data/raw/
 
-# Trained model files (re-create with models/train.py)
-models/saved/
+# Editor session logs (written when the editor closes)
+editor/logs/
 
 # OS / editor
 .DS_Store

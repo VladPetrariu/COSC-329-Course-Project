@@ -139,6 +139,46 @@ Observations so far:
 - **The baselines are what you'd expect.** The word 1-gram always predicts `self`, the most
   common word (8% of the points), and the letter 1-gram always predicts `e`.
 
+## Editor
+
+A small Tkinter code editor ([editor/editor.py](editor/editor.py)) that suggests the next word
+while you type:
+
+```
+python -m editor.editor [file.py]
+```
+
+![The editor suggesting words after "self.pa"](report/figures/editor.png)
+
+| Key | What it does |
+|---|---|
+| typing a word, or `.` | shows up to 5 suggestions under the cursor |
+| Ctrl+Space | asks for suggestions anywhere |
+| Up / Down | choose a suggestion |
+| Tab or Enter | accept it (with no suggestions: indent / new line, keeping indentation) |
+| Esc | close the suggestions |
+
+- **Models:** the **Model** menu switches between the word 10-gram with back-off (the
+  default and best model so far), the word 3-gram, and the letter 10-gram. Each model trains
+  on the training files when it is first needed: about 1 second for the word model and 6 for
+  the letter model.
+- **When it suggests:** suggestions only include words that start with the letters typed so
+  far, and nothing is suggested inside strings or comments.
+- **Stats:** the status bar tracks how much of the typing the suggestions did for each model:
+  - words that came from a suggestion
+  - share of characters that came from suggestions
+  - keystrokes saved
+
+  When the window closes, these numbers are saved to `editor/logs/` (not committed), so the
+  two models can be compared.
+
+**First impressions:**
+
+- Suggestions are instant (about 0.1 ms per lookup).
+- The model only knows the training projects, not the file being edited. In the screenshot,
+  `self.pa` suggests `part_path` and `parse_expression` from other projects, but not `path`,
+  which the same file defines two lines up.
+
 ## Setup
 
 Requires Python 3.10 or newer (developed on 3.14). From the repository root:
@@ -173,6 +213,12 @@ letter model's counts). This rewrites the committed files in `evaluation/results
 python -m evaluation.run_eval
 ```
 
+Open the editor (trains its model on the training files at startup):
+
+```
+python -m editor.editor
+```
+
 Run the tests:
 
 ```
@@ -181,6 +227,6 @@ pytest
 
 ## Status
 
-In progress. Steps 0-3 are done: environment setup, the dataset and split, the
-evaluation setup (tokenizer, prediction points, metrics), and the letter and word n-gram
-models with their results. Next: Step 4, the Tkinter editor.
+In progress. Steps 0-4 are done: environment setup, the dataset and split, the
+evaluation setup (tokenizer, prediction points, metrics), the letter and word n-gram
+models with their results, and the editor. Next: Step 5, the AST model.

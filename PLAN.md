@@ -27,6 +27,10 @@ which described an LLM/VS Code design. That design did not match the Option 1 re
   prediction. Ties go to the more common symbol overall.
 - **Letter model decoding:** greedy, one character at a time. The first character must be
   able to start a word, and decoding stops at the first non-word character (50-character cap).
+- **Editor:** suggests while a word is typed or after `.` (Ctrl+Space anywhere), filtered by
+  the typed letters, and never inside strings or comments. It counts accepted suggestions,
+  words typed by hand, and characters from suggestions per model, so the "swap in a second
+  model" comparison has numbers behind it.
 - **Dataset:** 10-12 permissively licensed Python libraries pinned to release versions,
   downloaded by a script (not committed). The repo stores the source list and the exact
   train/test file lists.
@@ -45,7 +49,7 @@ which described an LLM/VS Code design. That design did not match the Option 1 re
 | 1 | Dataset and 70/30 split | `data/sources.csv`, `data/fetch_data.py`, `data/make_split.py`, `data/splits/` | Nov 26-27 |
 | 2 | Tokenizer, fixed test points, metrics | `models/tokenize_code.py`, `evaluation/prediction_points.py`, `evaluation/metrics.py` | Nov 27 |
 | 3 | Letter and word n-gram models (n = 1-10) and results | `models/ngram.py`, `evaluation/run_eval.py`, `evaluation/results/` | Nov 28 |
-| 4 | Tkinter editor with an n-gram model | `editor/editor.py` | Nov 28-29 |
+| 4 | Tkinter editor with an n-gram model | `editor/editor.py`, `editor/suggester.py` | Nov 28-29 |
 | 5 | AST model with parso | `models/ast_model.py` | Nov 29-30 |
 | 6 | Full evaluation, plots, best model, second model in editor | `report/figures/`, `evaluation/results/` | Nov 30 |
 | 7 | README update and presentation video | `README.md` | Dec 1 (submit by Dec 2, 1:00 PM) |
