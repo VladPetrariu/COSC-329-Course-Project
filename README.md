@@ -82,6 +82,63 @@ counting words inside strings and comments. 2,000 of them are sampled with a fix
   word, from 0 (perfect) to 1 (nothing in common). A near miss like `number` for `numbers`
   scores 1/7. A missing prediction scores 1.
 
+## N-gram Models
+
+Both models ([models/ngram.py](models/ngram.py)) are trained on the training files only.
+They count how often each symbol follows each context of n−1 symbols and predict the most
+common one:
+
+- **Word n-gram:** the symbols are tokens, and it predicts the next word from the previous
+  n−1 tokens.
+- **Letter n-gram:** the symbols are characters, and it spells the next word one letter at a
+  time from the previous n−1 characters. The first letter must be one that can start a
+  word, and it stops when the next character would end the word.
+
+**Laplace smoothing:** P(s | context) = (count(context, s) + 1) / (count(context) + V), where
+V is the number of distinct symbols. Unseen words get a small non-zero probability. An
+unseen context gives every word the same probability, 1/V, which leaves the model with
+nothing to choose. So each n is run two ways:
+
+- **plain:** no prediction for an unseen context (scored as wrong).
+- **back-off:** the context is shortened by dropping its oldest symbol until a seen one is
+  found.
+
+Ties go to the symbol that is more common overall. Each file is padded with start symbols,
+so the first words of a file also have a full context.
+
+### Results (2,000 test points)
+
+Accuracy (higher is better) and normalized edit distance (NED, lower is better), from
+[evaluation/results/ngram_results.csv](evaluation/results/ngram_results.csv):
+
+| n | Word, plain | Word, back-off | Letter, plain | Letter, back-off |
+|---:|---|---|---|---|
+| 1 | 8.1% / 0.821 | 8.1% / 0.821 | 0.2% / 0.891 | 0.2% / 0.891 |
+| 2 | 15.2% / 0.758 | 15.2% / 0.758 | 0.0% / 0.872 | 0.0% / 0.872 |
+| 3 | 21.2% / 0.707 | 22.9% / 0.676 | 9.2% / 0.804 | 9.2% / 0.804 |
+| 4 | 20.8% / 0.722 | 24.6% / 0.660 | 12.4% / 0.758 | 12.4% / 0.757 |
+| 5 | 19.6% / 0.756 | 27.1% / 0.640 | 15.2% / 0.737 | 15.7% / 0.730 |
+| 6 | 16.9% / 0.795 | 27.8% / 0.633 | 18.6% / 0.710 | 19.4% / 0.696 |
+| 7 | 14.3% / 0.831 | 28.4% / 0.626 | 20.5% / 0.701 | 21.8% / 0.678 |
+| 8 | 11.7% / 0.865 | 28.4% / 0.625 | 20.2% / 0.707 | 22.2% / 0.671 |
+| 9 | 9.8% / 0.889 | 28.5% / 0.625 | 21.4% / 0.703 | 24.0% / 0.657 |
+| 10 | 8.2% / 0.910 | **28.8% / 0.623** | 21.3% / 0.711 | 24.9% / 0.649 |
+
+Observations so far:
+
+- **Back-off matters more as n grows.** Without it, longer contexts are mostly unseen: the
+  plain word 10-gram makes a prediction at only 13% of points, so its accuracy falls after
+  n = 3. With back-off the word model keeps improving up to n = 10, though gains are small
+  after n = 7.
+- **The word model beats the letter model at every n.** Letter models need long contexts
+  to work at all. The letter 2-gram never gets a word right: after `self.` its most likely
+  letter is `_`, and after `_` it is `_` again, so it spells `____…` until the 50-character
+  cap.
+- **Keywords are much easier than identifiers.** The best model (word 10-gram, back-off) gets
+  46% of keywords right but only 23% of identifiers.
+- **The baselines are what you'd expect.** The word 1-gram always predicts `self`, the most
+  common word (8% of the points), and the letter 1-gram always predicts `e`.
+
 ## Setup
 
 Requires Python 3.10 or newer (developed on 3.14). From the repository root:
@@ -109,6 +166,13 @@ Rebuild the 2,000 prediction points (this regenerates the committed
 python -m evaluation.prediction_points
 ```
 
+Train and score the 40 n-gram models (about 10 seconds and 1 GB of memory, mostly for the
+letter model's counts). This rewrites the committed files in `evaluation/results/`:
+
+```
+python -m evaluation.run_eval
+```
+
 Run the tests:
 
 ```
@@ -117,6 +181,6 @@ pytest
 
 ## Status
 
-In progress. Steps 0-2 are done: environment setup, the dataset and split, and the
-evaluation setup (tokenizer, prediction points, metrics). Next: Step 3, the letter and word
-n-gram models.
+In progress. Steps 0-3 are done: environment setup, the dataset and split, the
+evaluation setup (tokenizer, prediction points, metrics), and the letter and word n-gram
+models with their results. Next: Step 4, the Tkinter editor.
