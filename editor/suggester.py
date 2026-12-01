@@ -12,6 +12,7 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 
 from data.dataset import load_split, read_source
+from models.ast_model import ASTModel
 from models.ngram import MAX_N, LetterNGram, WordNGram
 from models.tokenize_code import cursor_context, split_partial_word
 
@@ -21,18 +22,21 @@ LOG_DIR = Path(__file__).resolve().parent / "logs"
 @dataclass(frozen=True)
 class ModelChoice:
     label: str     # shown in the Model menu
-    kind: str      # "word" or "letter"
+    kind: str      # "ast", "word" or "letter"
     n: int
     backoff: bool = True
 
 
-# The first one is the default: the best model from Step 3.
+# The first one is the default: the most accurate model (Step 5).
 CHOICES = (
-    ModelChoice("Word 10-gram (best so far)", "word", 10),
+    ModelChoice("AST model (most accurate)", "ast", 10),
+    ModelChoice("Word 10-gram", "word", 10),
     ModelChoice("Word 3-gram", "word", 3),
     ModelChoice("Letter 10-gram", "letter", 10),
 )
-MODEL_CLASSES = {"word": WordNGram, "letter": LetterNGram}
+BASE_MODEL_CLASSES = {"word": WordNGram, "letter": LetterNGram}
+# The trained counts each kind of model is built on (the AST model uses the word n-gram).
+BASE_KIND = {"ast": "word", "word": "word", "letter": "letter"}
 
 
 def is_word_char(char):
@@ -41,11 +45,18 @@ def is_word_char(char):
 
 
 def train_base_model(kind, codes=None):
-    """Train a model type on the training files, with counts up to n = 10, so any
-    n can be used through variant()."""
+    """Train a "word" or "letter" model on the training files, with counts up to
+    n = 10, so any n can be used through variant()."""
     if codes is None:
         codes = [read_source(rel) for rel in load_split("train")]
-    return MODEL_CLASSES[kind].train(codes, n=MAX_N, max_n=MAX_N)
+    return BASE_MODEL_CLASSES[kind].train(codes, n=MAX_N, max_n=MAX_N)
+
+
+def build_model(choice, base):
+    """Return the model for a menu choice, built on its trained base model."""
+    if choice.kind == "ast":
+        return ASTModel(base.variant(MAX_N, backoff=True))
+    return base.variant(choice.n, choice.backoff)
 
 
 class Suggester:
@@ -70,8 +81,13 @@ class Suggester:
         tokens, in_code = cursor_context(prefix)
         if not in_code:
             return partial, []
-        history = tokens if self.kind == "word" else prefix
-        words = self.model.suggest(history, k=self.k + 1, partial=partial)
+        k = self.k + 1  # one spare, in case the typed word itself is suggested
+        if self.kind == "word":
+            words = self.model.suggest(tokens, k=k, partial=partial)
+        elif self.kind == "ast":
+            words = self.model.suggest(prefix, k=k, partial=partial, tokens=tokens)
+        else:
+            words = self.model.suggest(prefix, k=k, partial=partial)
         return partial, [w for w in words if w != partial][:self.k]
 
 

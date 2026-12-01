@@ -1,25 +1,34 @@
-"""Score the letter and word n-gram models on the 2,000 prediction points.
+"""Score the n-gram and AST models on the 2,000 prediction points.
 
-At each point, every model predicts the word from the code before it. That is
-n = 1 to 10, with and without back-off, for both model types (40 models). Each
-type is trained once on the training files with counts up to n = 10, and every
-(n, back-off) setting reuses those counts.
+At each point, every model predicts the word from the code before it.
+
+    n-gram  n = 1 to 10, with and without back-off, for the letter and word
+            models (40 models). Each type is trained once with counts up to
+            n = 10, and every (n, back-off) setting reuses those counts.
+    AST     the AST model with and without each of its two parts (file names,
+            syntax check). With neither, it is the word 10-gram with back-off.
 
 Outputs (in evaluation/results/, committed):
-    ngram_results.csv      one row per model: accuracy, edit distances, coverage
-    ngram_predictions.csv  every model's prediction at every point
+    ngram_results.csv, ast_results.csv          one row per model: accuracy,
+                                                edit distances, coverage
+    ngram_predictions.csv, ast_predictions.csv  every model's prediction at
+                                                every point
 
 Usage (from the repository root, after data/fetch_data.py):
-    python -m evaluation.run_eval
+    python -m evaluation.run_eval          # both (about 3 minutes)
+    python -m evaluation.run_eval ngram    # only the n-gram models (10 seconds)
+    python -m evaluation.run_eval ast      # only the AST model
 """
 
 import csv
+import sys
 import time
 from pathlib import Path
 
 from data.dataset import load_split, read_source
 from evaluation.metrics import summarize
 from evaluation.prediction_points import load_points
+from models.ast_model import ASTModel
 from models.ngram import MAX_N, LetterNGram, WordNGram
 from models.tokenize_code import tokenize_code
 
@@ -89,7 +98,7 @@ def evaluate(trained, points, contexts):
 
 def write_results(rows, path):
     with open(path, "w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, RESULT_FIELDS, lineterminator="\n")
+        writer = csv.DictWriter(f, list(rows[0]), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 
@@ -115,28 +124,103 @@ def print_table(rows):
                   f"{plain['normalized_edit_distance']:>12.3f}{back['normalized_edit_distance']:>12.3f}")
 
 
-def main():
-    points = load_points()
-    contexts = point_contexts(points)
-    codes = [read_source(rel) for rel in load_split("train")]
+# (file names, syntax check) for each AST variant; the last one is the full model.
+AST_VARIANTS = {
+    "ngram_only": (False, False),
+    "syntax_check": (False, True),
+    "file_names": (True, False),
+    "file_names+syntax_check": (True, True),
+}
 
+
+def evaluate_ast(model, points, contexts):
+    """Score every AST variant; returns the result rows and {variant: predictions}.
+
+    The loop goes point by point, so the variants share each point's parse.
+    """
+    predictions = {name: [] for name in AST_VARIANTS}
+    texts = {}
+    for p in points:
+        if p.file not in texts:
+            texts[p.file] = read_source(p.file)
+        prefix = texts[p.file][:p.offset]
+        for name, (use_names, check) in AST_VARIANTS.items():
+            variant = model.variant(use_file_names=use_names, check_syntax=check)
+            predictions[name].append(variant.predict(prefix, contexts["word"][p.id]))
+    targets = [p.target for p in points]
+    rows = []
+    for name, (use_names, check) in AST_VARIANTS.items():
+        preds = predictions[name]
+        scores = summarize(preds, targets)
+        rows.append({
+            "variant": name,
+            "file_names": "yes" if use_names else "no",
+            "syntax_check": "yes" if check else "no",
+            "accuracy": round(scores["accuracy"], 4),
+            "normalized_edit_distance": round(scores["normalized_edit_distance"], 4),
+            "edit_distance": round(scores["edit_distance"], 4),
+            "coverage": round(sum(p is not None for p in preds) / len(preds), 4),
+            "points": scores["n"],
+        })
+    return rows, predictions
+
+
+def print_ast_table(rows, points, predictions):
+    keyword_ids = [i for i, p in enumerate(points) if p.is_keyword]
+    name_ids = [i for i, p in enumerate(points) if not p.is_keyword]
+
+    def share(preds, ids):
+        return sum(preds[i] == points[i].target for i in ids) / len(ids)
+
+    print(f"\n{'AST variant':<26}{'accuracy':>9}{'NED':>8}{'keywords':>10}{'names':>8}")
+    for r in rows:
+        preds = predictions[r["variant"]]
+        print(f"{r['variant']:<26}{r['accuracy']:>9.1%}{r['normalized_edit_distance']:>8.3f}"
+              f"{share(preds, keyword_ids):>10.1%}{share(preds, name_ids):>8.1%}")
+
+
+def run_ngrams(points, contexts, codes):
     trained = {}
     for kind, cls in (("word", WordNGram), ("letter", LetterNGram)):
         start = time.perf_counter()
         trained[kind] = cls.train(codes, n=MAX_N, max_n=MAX_N)
         print(f"Trained the {kind} model (counts up to n = {MAX_N}) "
               f"in {time.perf_counter() - start:.0f}s.")
-
     start = time.perf_counter()
     rows, predictions = evaluate(trained, points, contexts)
-    print(f"Scored {len(rows)} models on {len(points):,} points "
+    print(f"Scored {len(rows)} n-gram models on {len(points):,} points "
           f"in {time.perf_counter() - start:.0f}s.")
-
-    RESULTS_DIR.mkdir(exist_ok=True)
     write_results(rows, RESULTS_DIR / "ngram_results.csv")
     write_predictions(points, predictions, RESULTS_DIR / "ngram_predictions.csv")
     print_table(rows)
     print("\nSaved evaluation/results/ngram_results.csv and ngram_predictions.csv")
+
+
+def run_ast(points, contexts, codes):
+    start = time.perf_counter()
+    model = ASTModel.train(codes)
+    rows, predictions = evaluate_ast(model, points, contexts)
+    print(f"\nScored {len(rows)} AST variants on {len(points):,} points "
+          f"in {time.perf_counter() - start:.0f}s.")
+    write_results(rows, RESULTS_DIR / "ast_results.csv")
+    write_predictions(points, predictions, RESULTS_DIR / "ast_predictions.csv")
+    print_ast_table(rows, points, predictions)
+    print("\nSaved evaluation/results/ast_results.csv and ast_predictions.csv")
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    which = argv[0] if argv else "all"
+    if which not in ("all", "ngram", "ast"):
+        sys.exit("usage: python -m evaluation.run_eval [all|ngram|ast]")
+    points = load_points()
+    contexts = point_contexts(points)
+    codes = [read_source(rel) for rel in load_split("train")]
+    RESULTS_DIR.mkdir(exist_ok=True)
+    if which in ("all", "ngram"):
+        run_ngrams(points, contexts, codes)
+    if which in ("all", "ast"):
+        run_ast(points, contexts, codes)
 
 
 if __name__ == "__main__":

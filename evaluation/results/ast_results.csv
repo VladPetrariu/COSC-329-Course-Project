@@ -1,0 +1,5 @@
+variant,file_names,syntax_check,accuracy,normalized_edit_distance,edit_distance,coverage,points
+ngram_only,no,no,0.288,0.6234,4.578,1.0,2000
+syntax_check,no,yes,0.2985,0.6108,4.503,1.0,2000
+file_names,yes,no,0.329,0.5837,4.3895,1.0,2000
+file_names+syntax_check,yes,yes,0.3395,0.5714,4.3145,1.0,2000

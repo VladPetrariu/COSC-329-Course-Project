@@ -3,6 +3,7 @@
 import csv
 
 from editor.suggester import SessionStats, Suggester, is_word_char, save_session_log
+from models.ast_model import ASTModel
 from models.ngram import MAX_N, LetterNGram, WordNGram
 from models.tokenize_code import cursor_context
 
@@ -19,6 +20,7 @@ CODE = (
 )
 WORD = Suggester("word", WordNGram.train([CODE], n=MAX_N, max_n=MAX_N))
 LETTER = Suggester("letter", LetterNGram.train([CODE], n=MAX_N, max_n=MAX_N))
+AST = Suggester("ast", ASTModel(WORD.model))
 
 
 def test_suggestions_after_a_dot():
@@ -30,6 +32,13 @@ def test_suggestions_after_a_dot():
 def test_suggestions_are_filtered_by_the_partial_word():
     assert WORD.suggest("x = sel") == ("sel", ["self"])
     assert LETTER.suggest("x = self.pa") == ("pa", ["path"])
+
+
+def test_ast_suggestions_include_names_defined_in_the_file():
+    code = "def load(self, filename):\n    return open(file"
+    assert WORD.suggest(code)[1] == []
+    assert AST.suggest(code) == ("file", ["filename"])
+    assert "return" not in AST.suggest("self.", force=True)[1]  # fails the syntax check
 
 
 def test_a_word_typed_in_full_is_not_suggested_again():

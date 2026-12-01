@@ -29,6 +29,7 @@ Each file is padded with start symbols, so the first words of a file have a
 full-length context too.
 """
 
+import keyword
 from collections import Counter
 
 from models.tokenize_code import tokenize_code
@@ -71,12 +72,16 @@ class NGramCounts:
                 counts, key=lambda s: (-counts[s], -self.overall[s], s))
         return self._ranked[context]
 
+    def total(self, context):
+        """Return how many times the context was followed by a counted symbol."""
+        if context not in self._totals:
+            self._totals[context] = sum((self.following(context) or {}).values())
+        return self._totals[context]
+
     def probability(self, context, symbol):
         """Return the Laplace-smoothed P(symbol | context)."""
         counts = self.following(context) or {}
-        if context not in self._totals:
-            self._totals[context] = sum(counts.values())
-        return (counts.get(symbol, 0) + 1) / (self._totals[context] + self.vocab_size)
+        return (counts.get(symbol, 0) + 1) / (self.total(context) + self.vocab_size)
 
 
 class _NGramModel:
@@ -157,6 +162,42 @@ class WordNGram(_NGramModel):
         """Return the most likely next word, or None if the model has no prediction."""
         suggestions = self.suggest(tokens, k=1)
         return suggestions[0] if suggestions else None
+
+    def scores(self, tokens, k=10, partial="", discount=0.4):
+        """Return {word: score} for the top k words after the tokens (used by the AST model).
+
+        A word's score is the share of times it followed the longest seen context
+        in training. Words found only after backing off further score that share
+        in the shorter context times discount for each extra step back. This is
+        "stupid back-off" (Brants et al., 2007). Only words starting with partial
+        are included.
+        """
+        history = tuple(tokens[-(self.counts.max_n - 1):]) if self.counts.max_n > 1 else ()
+        scores = {}
+        weight = None
+        for context in self._contexts_to_try(history):
+            counts = self.counts.following(context)
+            if not counts:
+                continue
+            weight = 1.0 if weight is None else weight * discount
+            total = self.counts.total(context)
+            for word in self.counts.ranked(context):
+                if len(scores) == k:
+                    return scores
+                if word.startswith(partial) and word not in scores:
+                    scores[word] = weight * counts[word] / total
+        return scores
+
+    def name_share(self, tokens):
+        """Return the share of words after the longest seen context that are
+        names rather than keywords (used by the AST model)."""
+        history = tuple(tokens[-(self.counts.max_n - 1):]) if self.counts.max_n > 1 else ()
+        for context in self._contexts_to_try(history):
+            counts = self.counts.following(context)
+            if counts:
+                names = sum(c for w, c in counts.items() if not keyword.iskeyword(w))
+                return names / self.counts.total(context)
+        return 1.0
 
     def probability(self, tokens, word):
         """Return the Laplace-smoothed probability that word comes after the tokens."""

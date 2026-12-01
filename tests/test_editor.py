@@ -17,19 +17,31 @@ MODELS = {
     "word": WordNGram.train([CODE], n=MAX_N, max_n=MAX_N),
     "letter": LetterNGram.train([CODE], n=MAX_N, max_n=MAX_N),
 }
+WORD_10 = next(c for c in CHOICES if c.kind == "word" and c.n == 10)
+AST = next(c for c in CHOICES if c.kind == "ast")
+
+
+@pytest.fixture(scope="module")
+def tk_root():
+    # One Tk for all the tests: on Windows, creating and destroying many Tk
+    # instances in one process sometimes fails with "Can't find a usable tk.tcl".
+    try:
+        root = tk.Tk()
+    except tk.TclError as error:
+        pytest.skip(f"Tk could not start: {error}")
+    root.withdraw()
+    yield root
+    root.destroy()
 
 
 @pytest.fixture
-def app(tmp_path):
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("Tk has no display here")
-    root.withdraw()
-    editor = EditorApp(root, base_models=MODELS, log_dir=tmp_path)
+def app(tk_root, tmp_path):
+    window = tk.Toplevel(tk_root)
+    window.withdraw()
+    editor = EditorApp(window, choice=WORD_10, base_models=MODELS, log_dir=tmp_path)
     yield editor
     try:
-        root.destroy()
+        window.destroy()
     except tk.TclError:
         pass  # already closed by the test
 
@@ -104,7 +116,17 @@ def test_switching_models_keeps_separate_stats(app):
     assert app.current_stats.accepted == 0
     app.type_text(" = self.pa")
     assert app.suggestions == ["path"]
-    assert app.stats[CHOICES[0].label].accepted == 1
+    assert app.stats[WORD_10.label].accepted == 1
+
+
+def test_the_ast_model_is_the_default_and_suggests_names_from_the_file(app):
+    assert CHOICES[0] is AST
+    app.type_text("def load(self, filename):\n    return open(file")
+    assert app.suggestions == []            # the word n-gram never saw a word like "file..."
+    app.select_model(AST)                   # built on the trained word n-gram: no training
+    assert app.suggester.kind == "ast"
+    app.refresh_suggestions()
+    assert app.suggestions == ["filename"]  # the parameter defined on the line above
 
 
 def test_closing_saves_the_session_stats(app, tmp_path):

@@ -139,6 +139,74 @@ Observations so far:
 - **The baselines are what you'd expect.** The word 1-gram always predicts `self`, the most
   common word (8% of the points), and the letter 1-gram always predicts `e`.
 
+## AST Model
+
+The AST model ([models/ast_model.py](models/ast_model.py)) uses the code's syntax tree. The
+code before the prediction point is parsed with **parso**, an error-tolerant Python parser.
+parso builds a tree even when the code is cut off mid-statement, by filling the gap with
+error nodes. The model uses the tree in two ways:
+
+1. **Syntax check.** Each candidate word is placed at the cursor and the code is parsed
+   again.
+   - If parso reports an error at the candidate, the candidate is dropped. Examples:
+     `return` right after `self.`, `else` with no `if`, `return` outside a function.
+   - Errors after the candidate are ignored, because they only mean the statement is
+     unfinished.
+2. **Names from this file.** The tree shows which names the file has defined so far: imports,
+   functions, classes, parameters, assigned variables, loop and `with` targets, and
+   attributes like `self.path`. These become candidates too.
+
+Candidates come from the best n-gram (word 10-gram with back-off, its top 10) and from the
+file's names. Each candidate is scored:
+
+    score(w) = (1 − λ) · P_ngram(w) + λ · P_name · P_file(w)
+
+- **P_ngram(w):** how often w followed this context in training.
+- **P_name:** how often the word at this point is a name rather than a keyword, according to
+  the same n-gram. File names get little weight where a keyword is likely, such as the start
+  of a line, and a lot where a name is likely, such as after `(` or `=`.
+- **P_file(w):** how often w was used in this file after the same tokens as at the cursor.
+  After a `.`, only attribute and method names count.
+
+The prediction is the highest-scoring candidate that passes the syntax check.
+
+**Choosing λ without touching the test set:** 20% of the training files were held out as a
+validation set ([evaluation/tune_ast.py](evaluation/tune_ast.py)). An n-gram was trained on
+the other 80% and scored on 500 validation points for λ = 0, 0.1, …, 1. λ = 0.5 was best
+(31.6% on validation, versus 26.2% for the n-gram alone), see
+[ast_tuning.csv](evaluation/results/ast_tuning.csv). The test points were scored only once,
+with λ = 0.5.
+
+### Results (2,000 test points)
+
+Each part of the model was switched on and off. With both off, the model is exactly the word
+10-gram with back-off.
+
+| Variant | Accuracy | NED | Keywords | Names |
+|---|---:|---:|---:|---:|
+| Word 10-gram only | 28.8% | 0.623 | 46.4% | 22.9% |
+| + syntax check | 29.8% | 0.611 | 50.6% | 22.9% |
+| + names from the file | 32.9% | 0.584 | 42.1% | 29.8% |
+| **AST model (both)** | **34.0%** | **0.571** | 46.2% | 29.8% |
+
+From [evaluation/results/ast_results.csv](evaluation/results/ast_results.csv). Keywords are
+504 of the points, names 1,496.
+
+- **The AST model is the most accurate model.** It is 5.2 points better than the best
+  n-gram, with a lower edit distance too. The gain on validation was almost the same (+5.4),
+  so the λ chosen there carried over to the test set.
+- **Each part helps a different kind of word.** The syntax check only changes keywords
+  (46% → 51%), because a name is almost never a syntax error. Names from the file help names
+  (23% → 30%) but cost a few keywords, where a file name outranks the right keyword.
+- **A context seen once makes the n-gram overconfident.** In the editor screenshot below,
+  `self.pa` now suggests `path` second, where before it wasn't in the top 5. `part_path`
+  stays first because the training data has `open(self.` exactly once, followed by
+  `part_path` (in boltons). The n-gram is therefore "100% sure", which outweighs the file
+  names.
+- **Speed:** scoring the 4 variants on 2,000 points takes about 3 minutes, because each
+  candidate means another parse. In the editor a suggestion takes about 1 ms in a short file,
+  70 ms in a 1,500-line file, and 0.3 s in the largest file (5,600 lines).
+
 ## Editor
 
 A small Tkinter code editor ([editor/editor.py](editor/editor.py)) that suggests the next word
@@ -148,7 +216,7 @@ while you type:
 python -m editor.editor [file.py]
 ```
 
-![The editor suggesting words after "self.pa"](report/figures/editor.png)
+![The editor with the AST model suggesting words after "self.pa"](report/figures/editor_ast.png)
 
 | Key | What it does |
 |---|---|
@@ -158,10 +226,15 @@ python -m editor.editor [file.py]
 | Tab or Enter | accept it (with no suggestions: indent / new line, keeping indentation) |
 | Esc | close the suggestions |
 
-- **Models:** the **Model** menu switches between the word 10-gram with back-off (the
-  default and best model so far), the word 3-gram, and the letter 10-gram. Each model trains
-  on the training files when it is first needed: about 1 second for the word model and 6 for
-  the letter model.
+- **Models:** the **Model** menu switches between:
+  - the AST model (the default and most accurate)
+  - the word 10-gram with back-off
+  - the word 3-gram
+  - the letter 10-gram
+
+  Each model trains on the training files when it is first needed: about 1 second for the
+  word models and the AST model (which is built on the word 10-gram), and 6 seconds for the
+  letter model.
 - **When it suggests:** suggestions only include words that start with the letters typed so
   far, and nothing is suggested inside strings or comments.
 - **Stats:** the status bar tracks how much of the typing the suggestions did for each model:
@@ -174,10 +247,15 @@ python -m editor.editor [file.py]
 
 **First impressions:**
 
-- Suggestions are instant (about 0.1 ms per lookup).
-- The model only knows the training projects, not the file being edited. In the screenshot,
-  `self.pa` suggests `part_path` and `parse_expression` from other projects, but not `path`,
-  which the same file defines two lines up.
+- **n-gram models are instant**, about 0.1 ms per lookup.
+- **The n-grams only know the training projects, not the file being edited.** With the word
+  10-gram, `self.pa` in this example suggests `part_path`, `parse_expression`, `path_parts`,
+  `parse_unary` and `parent`, all from other projects. It never suggests `path`, which the
+  same file defines two lines up ([screenshot](report/figures/editor.png)).
+- **The AST model fixes most of this.** In the screenshot above it suggests `path` second.
+  Parameters such as `filename` are suggested as soon as you start typing them.
+- **The AST model is slower in big files** (see the AST Model section above), but it's
+  instant in files of a few hundred lines.
 
 ## Setup
 
@@ -206,11 +284,22 @@ Rebuild the 2,000 prediction points (this regenerates the committed
 python -m evaluation.prediction_points
 ```
 
-Train and score the 40 n-gram models (about 10 seconds and 1 GB of memory, mostly for the
-letter model's counts). This rewrites the committed files in `evaluation/results/`:
+Train and score all models. This rewrites the committed files in `evaluation/results/`:
+- the 40 n-gram models take about 10 seconds and 1 GB of memory, mostly for the letter
+  model's counts;
+- the 4 AST variants take about 3 minutes.
+
+Pass `ngram` or `ast` to run only one part:
 
 ```
 python -m evaluation.run_eval
+```
+
+Re-run the validation that chose the AST model's λ (about 1.5 minutes; it does not use the
+test points):
+
+```
+python -m evaluation.tune_ast
 ```
 
 Open the editor (trains its model on the training files at startup):
@@ -227,6 +316,7 @@ pytest
 
 ## Status
 
-In progress. Steps 0-4 are done: environment setup, the dataset and split, the
+In progress. Steps 0-5 are done: environment setup, the dataset and split, the
 evaluation setup (tokenizer, prediction points, metrics), the letter and word n-gram
-models with their results, and the editor. Next: Step 5, the AST model.
+models, the editor, and the AST model, all with results. Next: Step 6, the full comparison,
+plots, and the choice of the best model.

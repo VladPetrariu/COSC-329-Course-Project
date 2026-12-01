@@ -24,10 +24,12 @@ from tkinter import filedialog, messagebox
 from tkinter import font as tkfont
 
 from editor.suggester import (
+    BASE_KIND,
     CHOICES,
     LOG_DIR,
     SessionStats,
     Suggester,
+    build_model,
     is_word_char,
     save_session_log,
     train_base_model,
@@ -135,13 +137,14 @@ class EditorApp:
         self.model_var.set(choice.label)
         self.stats.setdefault(choice.label, SessionStats())
         self.hide_suggestions()
-        base = self.base_models.get(choice.kind)
+        base_kind = BASE_KIND[choice.kind]
+        base = self.base_models.get(base_kind)
         if base is None:
             self.suggester = None
-            self.model_label.config(text=f"Training the {choice.kind} model on the training files…")
-            self._train_in_background(choice.kind)
+            self.model_label.config(text=f"Training the {base_kind} model on the training files…")
+            self._train_in_background(base_kind)
         else:
-            self.suggester = Suggester(choice.kind, base.variant(choice.n, choice.backoff))
+            self.suggester = Suggester(choice.kind, build_model(choice, base))
             self.model_label.config(text=f"Model: {choice.label}")
         self._update_status()
 
@@ -172,7 +175,7 @@ class EditorApp:
                 self.model_label.config(text=f"Could not train the {kind} model: {result['error']}")
                 return
             self.base_models[kind] = result["model"]
-            if self.choice.kind == kind:
+            if BASE_KIND[self.choice.kind] == kind:
                 self.select_model(self.choice)
 
         self.root.after(200, check)
