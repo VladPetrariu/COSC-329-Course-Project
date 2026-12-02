@@ -42,6 +42,8 @@ What the project spec (Option 1, 1-person) asks for, and where each part is:
 | Identify the best model and explain the choice | [Best Model](#best-model) |
 | Best model in a text editor; swap in a second model; document the experience | [Editor](#editor), [Which model is better in the editor](#which-model-is-better-in-the-editor) |
 | What else is missing? | [What's Missing](#whats-missing) |
+| Tests and testing criteria | [Testing](#testing) |
+| Project and bug status | [Status](#status) |
 
 See [PLAN.md](PLAN.md) for the step-by-step plan and the design decisions.
 
@@ -415,6 +417,46 @@ Compared with a real code assistant, this one is missing:
 - **More data.** About 60,000 lines of training code is small. Most identifier misses are
   names the model never saw.
 
+## Testing
+
+Two kinds of testing, with different criteria:
+
+**1. Unit tests: every test passes.** There are 119 tests in [tests/](tests/); run them with
+`pytest`. Eight of them need the downloaded dataset and are skipped without it. Most model
+tests train on a few lines of code, so the expected counts and predictions can be checked by
+hand.
+
+| Test file | What it checks |
+|---|---|
+| `test_setup.py` | Python version; parso parses cut-off code; Tkinter is available |
+| `test_split.py` | 10+ sources with pinned commits; the 70/30 split is deterministic with no overlap; every project is in both sets; every file is valid Python; the committed split matches a fresh rebuild |
+| `test_tokenize.py` | token rules (names, operators, `<STR>`, `<NUM>`, indentation, f-strings); cut-off code gives exactly the same tokens as the full file, at every word and at the prediction points |
+| `test_metrics.py` | Levenshtein distances (`kitten` → `sitting` = 3); normalized edit distance stays in [0, 1]; a missing prediction scores 1 |
+| `test_prediction_points.py` | the 2,000 points are unique, in test files, and each starts its target word; the committed CSV matches a fresh rebuild |
+| `test_ngram.py` | counts, Laplace probabilities (for example (2 + 1) / (3 + 3)), back-off, tie-breaking, padding, letter-by-letter spelling, the word-length cap |
+| `test_run_eval.py` | all 40 n-gram settings are scored; the committed word results match a fresh run exactly |
+| `test_ast_model.py` | the syntax check on valid and invalid words (`self.return`, `else` without `if`, `return` outside a function); names found in the tree; the scoring; λ matches the validation run; the AST model with both parts off equals the word 10-gram |
+| `test_suggester.py`, `test_editor.py` | editor behavior: suggestions while typing and after `.`; nothing in comments or strings; Tab, Enter, Esc and the arrow keys; switching models; the session stats; open and save |
+| `test_results.py` | the typing robot's keystroke counting; the charts are drawn; the committed robot results |
+
+**2. Model tests: accuracy and edit distance on held-out data.**
+
+- Every model is scored on the same 2,000 prediction points from the test files, which no
+  model saw in training.
+- The AST model's one setting (λ) was chosen on a separate validation set made of held-out
+  training files, so the test points were used only for the final score.
+
+The data behind all of this is committed:
+- the source list ([data/sources.csv](data/sources.csv)) and the train/test file lists
+  ([data/splits/](data/splits/));
+- the prediction points ([evaluation/prediction_points.csv](evaluation/prediction_points.csv));
+- every result, including each model's prediction at each point
+  ([evaluation/results/](evaluation/results/)).
+
+**Reproducibility checks:** downloading the data again, rebuilding the split and the
+prediction points, and rerunning the evaluation and the typing robot all gave byte-identical
+files.
+
 ## Use of AI Tools
 
 This project was built with the help of **Claude Code** (Anthropic's AI coding assistant), as
@@ -494,3 +536,33 @@ pytest
 
 **Complete.** Every part of the project spec is implemented, tested (119 unit tests) and
 documented above. The presentation video and the final report are submitted separately.
+
+**Changes from the original plan:** the weekly plan submitted on Oct 25 described a
+different design (an LLM inside VS Code). It didn't match the Option 1 requirements
+(n-gram and AST models), so it was replaced by [PLAN.md](PLAN.md). The folders follow that
+plan's steps:
+
+| Step | Folder |
+|---|---|
+| Dataset and split | `data/` |
+| Tokens, metrics, test points | `models/tokenize_code.py` and `evaluation/` |
+| n-gram models | `models/ngram.py` |
+| Editor | `editor/` |
+| AST model | `models/ast_model.py` |
+| Comparison and charts | `evaluation/` and `report/figures/` |
+
+**Known bugs and limitations:**
+
+- **An unclosed string or a broken indentation above the cursor stops suggestions** until
+  it's fixed. The tokenizer can't read past the error, so the editor treats the cursor as
+  not being in code.
+- **The AST model is slow in very large files**, about 0.3 s per suggestion at 5,600 lines,
+  because it re-parses the whole file for every candidate.
+- **A context seen only once in training counts as certain.** For example, `part_path` ranks
+  above the file's own `path` after `open(self.`.
+- **Training the letter model takes about 6 seconds and a lot of memory**, about 0.7 GB in
+  the editor and 1 GB during the full evaluation. That is why the editor trains it only when
+  it is chosen.
+- **The editor's session stats only count printable characters typed and suggestions
+  accepted.** Undo, paste and deletions aren't counted.
+- **The editor is deliberately basic:** no syntax highlighting, and one file at a time.
