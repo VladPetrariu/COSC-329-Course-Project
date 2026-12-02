@@ -26,24 +26,46 @@ typed instead, measured by the [typing robot](#comparing-models-in-the-editor).
 candidates are checked against Python's syntax and mixed with the names the file itself
 defines.
 
-## Plan
+## Project Requirements
 
-- Collect 10+ open-source Python projects as the dataset and split them 70% training / 30% testing
-- Train letter n-gram and word n-gram models for n = 1 to 10, using Laplace smoothing for unseen tokens
-- Build an AST-based model using an error-tolerant parser (parso) to handle incomplete code
-- Evaluate every model with two metrics: accuracy (exact match) and normalized edit distance (Levenshtein)
-- Add the best model to a simple text editor (Tkinter), then swap in a second model and compare the experience
+What the project spec (Option 1, 1-person) asks for, and where each part is:
 
-See [PLAN.md](PLAN.md) for the step-by-step plan, design decisions, and deadlines.
+| Requirement | Where |
+|---|---|
+| 10+ open-source projects in one language, sources documented | [Dataset Sources](#dataset-sources): 11 Python libraries |
+| 70% training / 30% testing split | [Dataset Sources](#dataset-sources): 139 / 61 files |
+| Letter n-gram, n = 1 to 10, with smoothing | [N-gram Models](#n-gram-models): Laplace smoothing, with and without back-off |
+| Word n-gram, n = 1 to 10, with smoothing | [N-gram Models](#n-gram-models) |
+| AST model: truncate the file, error-tolerant parser, check syntax compliance | [AST Model](#ast-model): parso |
+| Accuracy and edit distance as the two metrics | [Evaluation Setup](#evaluation-setup) |
+| Results for every n and for the AST model | [N-gram results](#results-2000-test-points), [AST results](#results-2000-test-points-1) |
+| Identify the best model and explain the choice | [Best Model](#best-model) |
+| Best model in a text editor; swap in a second model; document the experience | [Editor](#editor), [Which model is better in the editor](#which-model-is-better-in-the-editor) |
+| What else is missing? | [What's Missing](#whats-missing) |
+
+See [PLAN.md](PLAN.md) for the step-by-step plan and the design decisions.
 
 ## Repository Structure
 
 ```
-data/        dataset sources and train/test splits
-models/      n-gram and AST models
-evaluation/  prediction experiment and metrics
-editor/      text editor with word suggestions
-report/      results and final report
+data/                 source list, download script, train/test split
+  sources.csv           the 11 projects, pinned to release tags and commits
+  splits/               the train and test file lists (committed)
+models/
+  tokenize_code.py      code -> tokens, also for cut-off code
+  ngram.py              letter and word n-gram models
+  ast_model.py          the AST model (parso)
+evaluation/
+  prediction_points.py  the 2,000 test points (committed CSV)
+  metrics.py            accuracy and normalized edit distance
+  run_eval.py           scores every model
+  tune_ast.py           picks the AST model's λ on a validation set
+  simulate_typing.py    the typing robot
+  plots.py              the charts
+  results/              all results as CSV (committed)
+editor/               the Tkinter editor and its suggestion logic
+report/figures/       charts and screenshots
+tests/                unit tests (pytest)
 ```
 
 ## Dataset Sources
@@ -304,7 +326,8 @@ python -m editor.editor [file.py]
   `parse_unary` and `parent`, all from other projects. It never suggests `path`, which the
   same file defines two lines up ([screenshot](report/figures/editor.png)).
 - **The AST model fixes most of this.** In the screenshot above it suggests `path` second.
-  Parameters such as `filename` are suggested as soon as you start typing them.
+  The file's own parameters, such as `target_width` or `cart_items`, are suggested as soon
+  as you start typing them.
 - **The AST model is slower in big files** (see the AST Model section above), but it's
   instant in files of a few hundred lines.
 
@@ -342,6 +365,65 @@ From [evaluation/results/typing_simulation.csv](evaluation/results/typing_simula
   different words.
 - **The share of all characters saved is lower (11–14%)**, because docstrings, comments,
   strings and spaces make up most of the code, and no model can write those.
+
+### Which model is better in the editor?
+
+The two models compared are the **AST model** (the best model) and the **word 10-gram with
+back-off** (the second model). The word 10-gram is exactly the AST model with both of its
+parts switched off.
+
+**The AST model is better for writing code**, for three reasons:
+
+- **It knows the names in the file you are writing.** The word 10-gram only knows the
+  training projects. Examples:
+  - In `def total_price(cart_items):`, typing `for item in cart_` gets `cart_items` from
+    the AST model and no suggestion at all from the word 10-gram.
+  - In `def resize(image, target_width):`, typing `target_` gets `target_width` first from
+    the AST model. The word 10-gram only offers `target_type`, `target_kwonly` and other
+    names from the training projects.
+  - `self.pa` gets `path` from the AST model, while the word 10-gram's top 5 are all names
+    from other projects.
+- **It doesn't suggest keywords that can't go there**, such as `return` right after `self.`.
+- **It saves more typing:** 53.2% of the letters in words versus 47.8%, and the right word
+  shows up after about one letter.
+
+**The word 10-gram still has advantages:**
+
+- It is instant even in very large files. The AST model re-parses the file for every
+  suggestion, which is noticeable (about 0.3 s) in a 5,600-line file.
+- It is a little better at keywords and common library patterns, where the file's own names
+  only get in the way.
+
+## What's Missing
+
+Compared with a real code assistant, this one is missing:
+
+- **Knowledge beyond the current file.** It doesn't know what an imported module or object
+  actually contains. After `os.` it suggests what usually followed `os.` in training, not
+  `os`'s real contents. Real editors use static analysis and type information for this.
+- **More than one word at a time.** It completes a single word. Assistants like GitHub
+  Copilot suggest whole lines or blocks.
+- **Learning from the user.** Accepted and ignored suggestions don't change the model. A
+  cache of the user's own recent choices would help, the same way the file's names did.
+- **Better-calibrated probabilities.** Laplace smoothing with simple back-off treats a context
+  seen once in training as certain (the `part_path` example). Smoothing that accounts for how
+  often a context was seen, such as Kneser-Ney, would rank these better.
+- **Speed in large files.** Re-parsing the whole file for each candidate is slow in big
+  files. Incremental parsing (parso has a diff parser) would only re-parse the changed part.
+- **Help inside strings and comments**, such as docstrings, where it deliberately suggests
+  nothing.
+- **More data.** About 60,000 lines of training code is small. Most identifier misses are
+  names the model never saw.
+
+## Use of AI Tools
+
+This project was built with the help of **Claude Code** (Anthropic's AI coding assistant), as
+the course syllabus allows for programming work:
+
+- The assistant proposed the step-by-step plan, wrote most of the code, tests and this
+  README, and ran the experiments.
+- Before each step was built, the assistant summarized what it would build and how. I
+  reviewed and approved each step, and checked the results.
 
 ## Setup
 
@@ -410,13 +492,5 @@ pytest
 
 ## Status
 
-In progress. Steps 0-6 are done:
-- environment setup
-- the dataset and split
-- the evaluation setup (tokenizer, prediction points, metrics)
-- the letter and word n-gram models
-- the editor
-- the AST model
-- the full comparison with charts, the typing robot, and the choice of the best model
-
-Next: Step 7, the final README and the presentation video.
+**Complete.** Every part of the project spec is implemented, tested (119 unit tests) and
+documented above. The presentation video and the final report are submitted separately.
