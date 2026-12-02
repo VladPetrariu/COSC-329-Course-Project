@@ -57,7 +57,7 @@ which described an LLM/VS Code design. That design did not match the Option 1 re
 | 3 | Letter and word n-gram models (n = 1-10) and results | `models/ngram.py`, `evaluation/run_eval.py`, `evaluation/results/` | Nov 28 |
 | 4 | Tkinter editor with an n-gram model | `editor/editor.py`, `editor/suggester.py` | Nov 28-29 |
 | 5 | AST model with parso | `models/ast_model.py`, `evaluation/tune_ast.py` | Nov 29-30 |
-| 6 | Full evaluation, plots, best model, second model in editor | `report/figures/`, `evaluation/results/` | Nov 30 |
+| 6 | Full evaluation, plots, best model, second model in editor | `evaluation/plots.py`, `evaluation/simulate_typing.py`, `report/figures/`, `evaluation/results/` | Nov 30 |
 | 7 | README update and presentation video | `README.md` | Dec 1 (submit by Dec 2, 1:00 PM) |
 | 8 | Final report and polish | `report/` | by Dec 13 |
 

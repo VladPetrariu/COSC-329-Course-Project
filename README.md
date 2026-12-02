@@ -8,6 +8,24 @@ Vlad Petrariu (solo)
 
 A small code-completion tool for Python that predicts the next word while the user types. The project compares letter n-gram, word n-gram, and AST-based models on a dataset of open-source Python projects, then puts the best model into a basic text editor to test the coding experience.
 
+## Results at a Glance
+
+![The AST model predicts the most words](report/figures/model_comparison.png)
+
+| Model (best setting) | Accuracy | Normalized edit distance | Keystrokes saved in the editor* |
+|---|---:|---:|---:|
+| Letter 10-gram, back-off | 24.9% | 0.649 | 44.3% |
+| Word 10-gram, back-off | 28.8% | 0.623 | 47.8% |
+| **AST model** | **34.0%** | **0.571** | **53.2%** |
+
+Accuracy and edit distance are measured on the same 2,000 words from the test files.
+*Keystrokes saved is the share of the letters inside words that the editor's suggestions
+typed instead, measured by the [typing robot](#comparing-models-in-the-editor).
+
+**Best model: the AST model** (see [Best Model](#best-model)). It is a word 10-gram whose
+candidates are checked against Python's syntax and mixed with the names the file itself
+defines.
+
 ## Plan
 
 - Collect 10+ open-source Python projects as the dataset and split them 70% training / 30% testing
@@ -108,6 +126,8 @@ so the first words of a file also have a full context.
 
 ### Results (2,000 test points)
 
+![N-gram accuracy by context length](report/figures/ngram_accuracy.png)
+
 Accuracy (higher is better) and normalized edit distance (NED, lower is better), from
 [evaluation/results/ngram_results.csv](evaluation/results/ngram_results.csv):
 
@@ -124,7 +144,7 @@ Accuracy (higher is better) and normalized edit distance (NED, lower is better),
 | 9 | 9.8% / 0.889 | 28.5% / 0.625 | 21.4% / 0.703 | 24.0% / 0.657 |
 | 10 | 8.2% / 0.910 | **28.8% / 0.623** | 21.3% / 0.711 | 24.9% / 0.649 |
 
-Observations so far:
+Observations:
 
 - **Back-off matters more as n grows.** Without it, longer contexts are mostly unseen: the
   plain word 10-gram makes a prediction at only 13% of points, so its accuracy falls after
@@ -182,6 +202,8 @@ with λ = 0.5.
 Each part of the model was switched on and off. With both off, the model is exactly the word
 10-gram with back-off.
 
+![What each part of the AST model adds](report/figures/ast_parts.png)
+
 | Variant | Accuracy | NED | Keywords | Names |
 |---|---:|---:|---:|---:|
 | Word 10-gram only | 28.8% | 0.623 | 46.4% | 22.9% |
@@ -206,6 +228,35 @@ From [evaluation/results/ast_results.csv](evaluation/results/ast_results.csv). K
 - **Speed:** scoring the 4 variants on 2,000 points takes about 3 minutes, because each
   candidate means another parse. In the editor a suggestion takes about 1 ms in a short file,
   70 ms in a 1,500-line file, and 0.3 s in the largest file (5,600 lines).
+
+## Best Model
+
+**The AST model is the best model**, and it is the editor's default. The reasons:
+
+1. **It is the most accurate.** It predicts 34.0% of the test words exactly, versus 28.8% for
+   the best word n-gram and 24.9% for the best letter n-gram. It also has the lowest
+   normalized edit distance (0.571), so even its misses are closer to the right word.
+2. **It improves where the n-grams are weakest.** Names make up three quarters of the test
+   words. They went from 22.9% to 29.8%, because the model knows the names the file has
+   defined. The syntax check keeps it from suggesting keywords that can't go there.
+3. **The gain is not tuned to the test set.** Its one setting, λ, was chosen on files held out
+   from training, and the gain there (+5.4 points) matched the gain on the test set (+5.2).
+4. **It helps most in the editor.** In the typing robot comparison it saved the most
+   keystrokes (53.2% of the letters inside words, versus 47.8% for the word 10-gram). The
+   right word also appeared after fewer letters (1.07 on average, versus 1.17).
+
+**What it costs:**
+
+- **It is slower and more complex.** Every suggestion parses the code again: about 1 ms in a
+  short file, but 0.3 s in a 5,600-line file. The n-grams answer in about 0.1 ms anywhere.
+- **The n-gram's confidence is not adjusted.** A context seen once in training still counts
+  as "certain" (the `part_path` example above).
+- **It costs some keywords.** It gets 46.2% of keywords right, versus 50.6% for the syntax
+  check alone, because file names sometimes outrank the right keyword.
+
+**Second model for the editor comparison: the word 10-gram with back-off.** It is the best
+n-gram, it is instant, and it is exactly the AST model with both of its parts switched off.
+That makes it the clearest contrast for what reading the file's structure adds.
 
 ## Editor
 
@@ -257,6 +308,41 @@ python -m editor.editor [file.py]
 - **The AST model is slower in big files** (see the AST Model section above), but it's
   instant in files of a few hundred lines.
 
+### Comparing models in the editor
+
+To compare the models in the editor objectively, a **typing robot**
+([evaluation/simulate_typing.py](evaluation/simulate_typing.py)) re-types code from the test
+files through the editor's own suggestion code:
+
+- It types the first 100 lines of 10 test files, picked with seed 329 (35,167 characters,
+  1,479 words).
+- It types one character at a time. Whenever the word it is about to type is in the
+  suggestion list, it accepts it with Down presses plus Tab, as long as that takes fewer keys
+  than finishing the word by hand.
+- It never presses Ctrl+Space, and everything else is typed by hand, including indentation.
+
+![Keystrokes the typing robot saved](report/figures/typing_robot.png)
+
+| Editor model | Keys saved (all characters) | Keys saved (letters in words) | Words finished from the list | First suggestion used | Letters typed first |
+|---|---:|---:|---:|---:|---:|
+| **AST model** | **13.7%** | **53.2%** | **79.1%** | 81.7% | **1.07** |
+| Word 10-gram | 12.3% | 47.8% | 75.4% | 78.6% | 1.17 |
+| Word 3-gram | 12.0% | 46.8% | 75.3% | 75.6% | 1.20 |
+| Letter 10-gram | 11.4% | 44.3% | 75.0% | 83.2% | 1.96 |
+
+From [evaluation/results/typing_simulation.csv](evaluation/results/typing_simulation.csv).
+
+- **Every model saves a lot of typing in the editor:** about half of the letters inside words.
+  That is because the list shows 5 words and narrows as letters are typed, so the right word
+  usually appears after one letter.
+- **The AST model still saves the most.** It saves 11% more keystrokes than the word 10-gram,
+  and the right word appears sooner.
+- **The letter model needs about two letters typed before the right word shows up**, compared
+  with about one for the others. It has to spell every word out, so a list of 5 covers fewer
+  different words.
+- **The share of all characters saved is lower (11–14%)**, because docstrings, comments,
+  strings and spaces make up most of the code, and no model can write those.
+
 ## Setup
 
 Requires Python 3.10 or newer (developed on 3.14). From the repository root:
@@ -302,6 +388,14 @@ test points):
 python -m evaluation.tune_ast
 ```
 
+Run the typing robot (about 40 seconds), then redraw the charts in `report/figures/` from
+the committed results:
+
+```
+python -m evaluation.simulate_typing
+python -m evaluation.plots
+```
+
 Open the editor (trains its model on the training files at startup):
 
 ```
@@ -316,7 +410,13 @@ pytest
 
 ## Status
 
-In progress. Steps 0-5 are done: environment setup, the dataset and split, the
-evaluation setup (tokenizer, prediction points, metrics), the letter and word n-gram
-models, the editor, and the AST model, all with results. Next: Step 6, the full comparison,
-plots, and the choice of the best model.
+In progress. Steps 0-6 are done:
+- environment setup
+- the dataset and split
+- the evaluation setup (tokenizer, prediction points, metrics)
+- the letter and word n-gram models
+- the editor
+- the AST model
+- the full comparison with charts, the typing robot, and the choice of the best model
+
+Next: Step 7, the final README and the presentation video.

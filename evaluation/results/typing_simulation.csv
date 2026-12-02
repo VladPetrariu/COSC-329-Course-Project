@@ -1,0 +1,5 @@
+model,characters,keystrokes,keystrokes_saved,saved_share,word_characters,saved_word_share,words,accepted,accept_rate,first_suggestion_share,mean_letters_before_accept
+AST model (most accurate),35167,30350,4817,0.137,9062,0.5316,1479,1170,0.7911,0.8171,1.07
+Word 10-gram,35167,30833,4334,0.1232,9062,0.4783,1479,1115,0.7539,0.7857,1.17
+Word 3-gram,35167,30928,4239,0.1205,9062,0.4678,1479,1114,0.7532,0.7558,1.2
+Letter 10-gram,35167,31154,4013,0.1141,9062,0.4428,1479,1110,0.7505,0.8324,1.96
