@@ -469,13 +469,26 @@ the course syllabus allows for programming work:
 
 ## Setup
 
-Requires Python 3.10 or newer (developed on 3.14). From the repository root:
+Requires Python 3.10 or newer with Tkinter (developed on 3.14 on Windows, and also run on
+macOS with Python 3.13). From the repository root:
 
 ```
 python -m venv .venv
 .venv\Scripts\activate        # Windows (macOS/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
 ```
+
+**Tkinter:**
+- The editor needs it. The installers from python.org include it on Windows and macOS.
+- **Homebrew's Python on macOS does not include it.** If the editor stops with
+  `No module named '_tkinter'`, install Python from python.org and build the virtual
+  environment with it:
+
+  ```
+  /Library/Frameworks/Python.framework/Versions/3.13/bin/python3 -m venv .venv
+  ```
+
+  (Alternatively, run `brew install python-tk@3.13`.)
 
 Download the dataset (about 27 MB, needs `git`) and rebuild the split:
 
